@@ -1,0 +1,270 @@
+extends Node
+## Tapes recording tapes. No characters; a POV camcorder in a small room.
+##   0.0-4.0 s  the camcorder records tape 1: it walks to a shelf, a tape is lifted off, it turns to the TV
+##   4.0-8.1 s  tape 1 plays on the in-world TV while the camcorder records tape 2: footage of the TV playing tape 1
+##   8.1-12.4 s tape 2 plays on the TV: a recording of a recording of a recording
+## A game event marker ("tape_found") is stamped on tape 1; each time the TV's tape head passes a marker
+## the TV flares, and the camcorder stamps its own marker onto the tape it is recording, so the moment echoes
+## down through every generation.
+##   godot --path . --write-movie out.avi --fixed-fps 30 --quit-after 372 res://examples/tape_loop_demo/tape_loop_demo.tscn
+
+const FPS := 30.0
+
+var _f := 0
+var _cam_pipe: VHSSignalPipeline
+var _cam: Camera3D
+var _cam_deck: VHSDeck
+var _tv_pipe: VHSSignalPipeline
+var _tv_deck: VHSDeck
+var _tv_light: OmniLight3D
+var _prop_tape: MeshInstance3D
+var _flare := 0
+var _tape1: VHSTape
+var _tape2: VHSTape
+var _rec_label: Label
+var _date_label: Label
+var _vcr_label: Label
+
+
+func _ready() -> void:
+    _build_room()
+
+    # in-world TV: a pipeline that only plays tapes, its output texture is the screen
+    _tv_pipe = VHSSignalPipeline.new()
+    _tv_pipe.fill_parent = false
+    _tv_pipe.size = Vector2(320, 240)
+    _tv_pipe.profile = VHSProfile.preset(&"sp")
+    _tv_pipe.signal_seed = 7
+    add_child(_tv_pipe)
+    _tv_pipe.visible = false
+    _tv_deck = VHSDeck.new()
+    _tv_deck.tv_mode = true
+    add_child(_tv_deck)
+    _tv_deck.setup(_tv_pipe)
+    _tv_deck.marker_reached.connect(_on_tv_marker)
+    _build_tv_mesh()
+
+    # the camcorder: its pipeline fills the window, its camera sits in the capture
+    var layer := CanvasLayer.new()
+    add_child(layer)
+    _cam_pipe = VHSSignalPipeline.new()
+    _cam_pipe.profile = VHSProfile.preset(&"camcorder")
+    _cam_pipe.signal_fps = 0.0
+    _cam_pipe.signal_seed = 1997
+    layer.add_child(_cam_pipe)
+    _cam = Camera3D.new()
+    _cam.fov = 70.0
+    _cam_pipe.capture_viewport.add_child(_cam)
+    _cam.current = true
+    _cam_deck = VHSDeck.new()
+    _cam_deck.tape_seconds = 6.0
+    _cam_deck.ram_ceiling_mb = 128
+    add_child(_cam_deck)
+    _cam_deck.setup(_cam_pipe)
+
+    var osd := Control.new()
+    osd.size = Vector2(320, 240)
+    _cam_pipe.capture_viewport.add_child(osd)
+    _rec_label = _osd_label(osd, Vector2(10, 8))
+    _date_label = _osd_label(osd, Vector2(10, 218))
+    _date_label.text = "OCT 31 1997   2:07 AM"
+
+    var top := CanvasLayer.new()
+    top.layer = 5
+    add_child(top)
+    _vcr_label = Label.new()
+    _vcr_label.position = Vector2(470, 440)
+    _vcr_label.add_theme_font_size_override("font_size", 20)
+    _vcr_label.add_theme_color_override("font_outline_color", Color.BLACK)
+    _vcr_label.add_theme_constant_override("outline_size", 5)
+    top.add_child(_vcr_label)
+
+
+func _osd_label(parent: Control, pos: Vector2) -> Label:
+    var l := Label.new()
+    l.position = pos
+    l.add_theme_font_size_override("font_size", 11)
+    l.add_theme_color_override("font_color", Color.WHITE)
+    l.add_theme_color_override("font_outline_color", Color.BLACK)
+    l.add_theme_constant_override("outline_size", 3)
+    parent.add_child(l)
+    return l
+
+
+func _mat(c: Color, rough := 0.85, emit := 0.0) -> StandardMaterial3D:
+    var m := StandardMaterial3D.new()
+    m.albedo_color = c
+    m.roughness = rough
+    if emit > 0.0:
+        m.emission_enabled = true
+        m.emission = c
+        m.emission_energy_multiplier = emit
+    return m
+
+
+func _box(parent: Node, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+    var mi := MeshInstance3D.new()
+    var bm := BoxMesh.new()
+    bm.size = size
+    mi.mesh = bm
+    mi.material_override = mat
+    mi.position = pos
+    parent.add_child(mi)
+    return mi
+
+
+func _build_room() -> void:
+    var env := Environment.new()
+    env.background_color = Color(0.01, 0.01, 0.015)
+    env.background_mode = Environment.BG_COLOR
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    env.ambient_light_color = Color(0.7, 0.6, 0.5)
+    env.ambient_light_energy = 0.15
+    env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+    env.glow_enabled = true
+    env.fog_enabled = true
+    env.fog_light_color = Color(0.06, 0.05, 0.05)
+    env.fog_density = 0.03
+    var we := WorldEnvironment.new()
+    we.environment = env
+    add_child(we)
+    var room := Node3D.new()
+    add_child(room)
+    var wall := _mat(Color(0.45, 0.4, 0.33))
+    _box(room, Vector3(4.2, 0.1, 4.4), Vector3(0, -0.05, 0.1), _mat(Color(0.22, 0.16, 0.11), 0.6))
+    _box(room, Vector3(4.2, 0.1, 4.4), Vector3(0, 2.65, 0.1), wall)
+    _box(room, Vector3(4.2, 2.7, 0.1), Vector3(0, 1.3, -2.1), wall)
+    _box(room, Vector3(4.2, 2.7, 0.1), Vector3(0, 1.3, 2.3), wall)
+    _box(room, Vector3(0.1, 2.7, 4.4), Vector3(-2.1, 1.3, 0.1), wall)
+    _box(room, Vector3(0.1, 2.7, 4.4), Vector3(2.1, 1.3, 0.1), wall)
+    var lamp := OmniLight3D.new()
+    lamp.position = Vector3(0.6, 2.3, 0.6)
+    lamp.omni_range = 7.0
+    lamp.light_color = Color(1.0, 0.8, 0.55)
+    lamp.light_energy = 1.1
+    add_child(lamp)
+    # shelf on the left wall with cassettes
+    var wood := _mat(Color(0.32, 0.2, 0.1), 0.6)
+    for y in [0.9, 1.2, 1.5]:
+        _box(room, Vector3(0.28, 0.04, 1.5), Vector3(-1.95, y, 0.0), wood)
+    var cases := [Color(0.05, 0.05, 0.06), Color(0.1, 0.1, 0.12), Color(0.06, 0.06, 0.09)]
+    for row in 3:
+        var y: float = [0.9, 1.2, 1.5][row]
+        for i in 12:
+            if row == 1 and i == 6:
+                continue  # the slot the special tape comes from
+            var c: Color = cases[(i + row) % 3]
+            _box(room, Vector3(0.1, 0.19, 0.027), Vector3(-1.93, y + 0.115, -0.62 + 0.11 * i), _mat(c, 0.5))
+            _box(room, Vector3(0.02, 0.12, 0.02), Vector3(-1.875, y + 0.115, -0.62 + 0.11 * i), _mat(Color(0.85, 0.85, 0.8), 0.7))
+    _prop_tape = _box(room, Vector3(0.1, 0.19, 0.027), Vector3(-1.93, 1.315, -0.62 + 0.66), _mat(Color(0.6, 0.05, 0.06), 0.4))
+    _box(_prop_tape, Vector3(0.02, 0.12, 0.02), Vector3(0.06, 0, 0), _mat(Color(0.95, 0.95, 0.9), 0.7))
+
+
+func _build_tv_mesh() -> void:
+    var tv := Node3D.new()
+    tv.position = Vector3(0, 0, -1.7)
+    add_child(tv)
+    _box(tv, Vector3(1.3, 0.5, 0.7), Vector3(0, 0.25, 0), _mat(Color(0.25, 0.17, 0.1), 0.6))   # stand
+    _box(tv, Vector3(1.1, 0.85, 0.5), Vector3(0, 0.93, 0), _mat(Color(0.05, 0.05, 0.06), 0.5))  # set
+    var screen := MeshInstance3D.new()
+    var qm := QuadMesh.new()
+    qm.size = Vector2(0.9, 0.68)
+    screen.mesh = qm
+    var m := StandardMaterial3D.new()
+    m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    m.albedo_texture = _tv_pipe.get_output_texture()
+    screen.material_override = m
+    screen.position = Vector3(0, 0.95, 0.26)
+    tv.add_child(screen)
+    _tv_light = OmniLight3D.new()
+    _tv_light.position = Vector3(0, 0.95, 0.6)
+    _tv_light.omni_range = 3.5
+    _tv_light.light_color = Color(0.6, 0.75, 1.0)
+    _tv_light.light_energy = 0.7
+    tv.add_child(_tv_light)
+
+
+func _on_tv_marker(m: Dictionary, _dir: int) -> void:
+    _flare = 10
+    print("frame %d: TV head passed marker '%s' (tape frame %d)" % [_f, m["id"], m["frame"]])
+    if _cam_deck.tape != null and _cam_deck.recorder.recording:
+        _cam_deck.mark("seen_on_tv:" + m["id"], {})
+
+
+func _cam_pose(t: float) -> Array:
+    var pos: Vector3
+    var tgt: Vector3
+    if t < 2.0:
+        var u := smoothstep(0.0, 1.0, t / 2.0)
+        pos = Vector3(1.2, 1.5, 1.6).lerp(Vector3(-1.3, 1.3, 0.2), u)
+        tgt = Vector3(0.0, 1.0, -1.0).lerp(Vector3(-1.9, 1.25, 0.0), u)
+    elif t < 3.0:
+        pos = Vector3(-1.3, 1.3, 0.2)
+        tgt = Vector3(-1.9, 1.25, 0.0)
+    elif t < 4.0:
+        var u := smoothstep(0.0, 1.0, t - 3.0)
+        pos = Vector3(-1.3, 1.3, 0.2).lerp(Vector3(0.3, 1.25, 0.6), u)
+        tgt = Vector3(-1.9, 1.25, 0.0).lerp(Vector3(0.0, 0.95, -1.4), u)
+    elif t < 8.1:
+        var u := smoothstep(0.0, 1.0, (t - 4.0) / 4.1)
+        pos = Vector3(0.3, 1.25, 0.6).lerp(Vector3(0.1, 1.0, -0.3), u)
+        tgt = Vector3(0.0, 0.95, -1.4)
+    else:
+        var u := smoothstep(0.0, 1.0, (t - 8.1) / 4.3)
+        pos = Vector3(0.1, 1.0, -0.3).lerp(Vector3(0.05, 0.98, -0.62), u)
+        tgt = Vector3(0.0, 0.95, -1.4)
+    var sway := 0.004
+    pos += Vector3(sway * sin(t * 2.3), sway * sin(t * 3.1 + 1.0), sway * sin(t * 1.7 + 2.0))
+    return [pos, tgt]
+
+
+func _process(_delta: float) -> void:
+    _f += 1
+    var t := float(_f) / FPS
+    var pose := _cam_pose(t)
+    _cam.look_at_from_position(pose[0], pose[1], Vector3.UP)
+    _cam.rotate_object_local(Vector3.FORWARD, 0.01 * sin(t * 1.3))
+
+    # a tape is lifted off the shelf toward the camera, then taken away
+    if t >= 2.0 and t < 3.2:
+        var u := smoothstep(0.0, 1.0, (t - 2.0) / 1.0)
+        _prop_tape.position = Vector3(-1.93, 1.315, 0.04).lerp(Vector3(-1.5, 1.34, 0.17), u)
+        _prop_tape.rotation_degrees.y = 70.0 * u
+    _prop_tape.visible = t < 3.2
+
+    # the "remote": who does what, when (30 fps frames)
+    match _f:
+        3:
+            _tape1 = _cam_deck.blank_tape("tape1", "found on the shelf")
+            _cam_deck.insert_tape(_tape1)
+        6:
+            _cam_deck.transport.command(VHSTransport.Cmd.REC)
+        75:
+            _cam_deck.mark("tape_found", {"shelf": "left"})
+        120:  # tape 1 leaves the camcorder and goes into the TV; a fresh tape goes into the camcorder
+            _cam_deck.transport.command(VHSTransport.Cmd.STOP)
+            _tape1 = _cam_deck.eject_tape()
+            _tv_deck.insert_tape(_tape1)
+            _tape2 = _cam_deck.blank_tape("tape2", "the TV playing tape 1")
+            _cam_deck.insert_tape(_tape2)
+        123:
+            _cam_deck.transport.command(VHSTransport.Cmd.REC)
+            _tv_deck.transport.command(VHSTransport.Cmd.PLAY)
+        240:  # tape 2 goes into the TV
+            _cam_deck.transport.command(VHSTransport.Cmd.STOP)
+            _tape2 = _cam_deck.eject_tape()
+            _tv_deck.eject_tape()
+            _tv_deck.insert_tape(_tape2)
+            _tv_deck.transport.command(VHSTransport.Cmd.PLAY)
+            print("tape1: %.1f s, markers %s" % [_tape1.duration_seconds(), _tape1.buffer.all_markers().map(func(m): return m["id"])])
+            print("tape2: %.1f s, markers %s" % [_tape2.duration_seconds(), _tape2.buffer.all_markers().map(func(m): return m["id"])])
+
+    # TV flare when its tape head passes a marker
+    _tv_light.light_energy = 0.7 + 0.5 * float(_flare)
+    _flare = maxi(_flare - 1, 0)
+
+    # OSD
+    var cs := _cam_deck.transport.state
+    _rec_label.text = "● REC" if (cs == VHSTransport.State.REC and int(t * 2.0) % 2 == 0) else ("   REC" if cs == VHSTransport.State.REC else "")
+    _rec_label.add_theme_color_override("font_color", Color(1, 0.2, 0.2))
+    _vcr_label.text = "TV: " + ["EJECT", "STOP", "REC", "PLAY >", "PAUSE", "REW", "FF"][_tv_deck.transport.state]

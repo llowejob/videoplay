@@ -1,0 +1,18 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+
+config/name="VHS Signal (v0.1)"
+config/description="Layer 1 of the virtual VHS library: live GPU signal encoder/decoder pipeline."
+run/main_scene="res://examples/signal_test/vhs_test_harness.tscn"
+config/features=PackedStringArray("4.4", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=960
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
