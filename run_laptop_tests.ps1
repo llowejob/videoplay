@@ -1,4 +1,4 @@
-# run_laptop_tests.ps1 — VHS signal pipeline: full test suite + benchmark on a real laptop GPU.
+# run_laptop_tests.ps1 -- VHS signal pipeline: full test suite + benchmark on a real laptop GPU.
 #
 # Usage (from the repo folder):
 #   powershell -ExecutionPolicy Bypass -File .\run_laptop_tests.ps1
@@ -127,6 +127,6 @@ $script:Results | Format-Table -AutoSize
 if ($script:FailCount -eq 0) {
     Write-Host "ALL STAGES PASSED on real hardware. Update docs/GATE1.md + BENCHMARKS.md with these numbers." -ForegroundColor Green
 } else {
-    Write-Host "$script:FailCount stage(s) FAILED — see $LogDir\*.log" -ForegroundColor Red
+    Write-Host "$script:FailCount stage(s) FAILED -- see $LogDir\*.log" -ForegroundColor Red
 }
 exit $script:FailCount
