@@ -17,7 +17,8 @@ your scene ─► capture (320×240) ─► luma encoder ─► Y plane  (320×2
 
 v0.3 ships **Layer 1** (the live GPU signal pipeline) and **Layer 2** (rewindable video tapes: async-readback recorder, RAM ring
 buffer with a hard ceiling, generation loss, VCR transport, swappable `VHSTape` objects with event markers and disk saving, an in-world TV mode, `VHSDeck`, and a first-person `VHSCameraRig`). **Layer 3** adds tape audio: bus capture with a drain rule, record-time wear, wow/flutter/hiss/shuttle chirps on playback, positional TV sound, exact A/V sync inside the tape;
-see `docs/LAYER2.md`, `docs/LAYER3.md` and `docs/ROADMAP.md`. Verification status is in `docs/GATE1.md`: read it before
+see `docs/LAYER2.md`, `docs/LAYER3.md` and `docs/ROADMAP.md`. **Layer 4** (running a game through the pipe,
+rewindable sessions) is scoped but not started — spec in `docs/LAYER4.md`. Verification status is in `docs/GATE1.md`: read it before
 trusting any number in this repo. **Gate 1 is now closed on real hardware**: every suite passes on an Intel Iris
 Graphics 540 laptop (Godot 4.8, Vulkan/Forward+, real WASAPI audio). Benchmark numbers are in `BENCHMARKS.md`; the
 strict enc+dec p99 < 2 ms performance target is not met on that iGPU (frame budget still has wide headroom), and
