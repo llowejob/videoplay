@@ -1,7 +1,11 @@
 # Gate 1 checklist: status
 
 Environment used for everything marked "verified": Godot 4.5-stable, Forward+ on **llvmpipe (software Vulkan, CPU)**
-under Xvfb. That proves correctness, not performance. **Nothing here has been run on a real GPU.**
+under Xvfb. That proves correctness, not performance.
+
+**Update 2026-12-26:** all suites now also PASS on real hardware — Intel Iris Graphics 540 laptop, Godot 4.8-stable,
+Forward+/Vulkan, real WASAPI audio output (`run_laptop_tests.ps1 -RealAudio`). The functional gate is closed on an iGPU;
+discrete-GPU coverage (D4) still outstanding. Performance numbers in `BENCHMARKS.md`.
 
 Legend: ✅ verified here · 🟡 partly / needs real hardware · ⬜ not implemented
 
@@ -49,11 +53,13 @@ What these do not show: whether it *looks* like VHS to a viewer. They check that
 ## D. Performance
 | # | Item | Status |
 |---|---|---|
-| D1–D3 | p50/p95/p99 GPU and frame time | 🟡 instrumentation implemented and exercised; **no valid GPU timings** (llvmpipe has no GPU timestamps, so the report shows 0 samples and `gate_enc_dec_p99_under_2ms: false` by design). Run `examples/benchmark` on a real GPU |
-| D4 | Hardware coverage | ⬜ |
+| D1–D3 | p50/p95/p99 GPU and frame time | ✅ **measured on real hardware 2026-12-26** (Iris 540, Godot 4.8): pipeline-on frame p50 4.04 ms; enc+dec GPU p50 2.54 ms / p99 7.38 ms — see `BENCHMARKS.md`. Gate "enc+dec p99 < 2 ms" is **not met** on this iGPU (borderline at p50); llvmpipe run remains as the CPU-only baseline |
+| D4 | Hardware coverage | 🟡 one integrated GPU verified (Iris 540); discrete GPUs and other vendors still to run |
 | D5 | Method | ✅ `RenderingServer.viewport_*_measured_render_time_gpu`, sampled 2 frames after each tick; zero readings discarded; limitations stated in `vhs_benchmark.gd` |
 
-The 2 ms budget is unverified. The shader cost is small on paper (≈27 luma taps/px at 320×240, ≈26 chroma taps/texel at 160×120,
+The 2 ms budget: measured on Iris 540 at 640x480 output, enc+dec GPU time is p50 2.54 ms / p99 7.38 ms — the gate is
+not met on that iGPU, though total frame cost (pipeline-on p50 4.04 ms) leaves ample room in a 30 fps game budget.
+The shader cost is small on paper (≈27 luma taps/px at 320×240, ≈26 chroma taps/texel at 160×120,
 plus decode at output resolution), but decode cost scales with output resolution, which the 2 ms target does not constrain.
 
 ## E. Visual review
