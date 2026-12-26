@@ -108,7 +108,7 @@ Invoke-GodotStage "Audio engine tests"  (($winArgs + $audioFlag) + @("res://test
 
 # ---- stage 3: benchmark ---------------------------------------------------------
 if (-not $SkipBenchmark) {
-    Invoke-GodotStage "Benchmark (Iris)" (@winArgs + @("res://examples/benchmark/benchmark.tscn","--","--frames=$Frames","--warmup=$Warmup"))
+    Invoke-GodotStage "Benchmark (Iris)" ($winArgs + @("res://examples/benchmark/benchmark.tscn","--","--frames=$Frames","--warmup=$Warmup"))
     $json = Join-Path $env:APPDATA "..\Local\Godot\app_userdata\VHS Signal (v0.1)\vhs_benchmark.json"
     $json = [System.IO.Path]::GetFullPath($json)
     if (Test-Path $json) {
